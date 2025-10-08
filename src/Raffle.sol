@@ -23,10 +23,10 @@
 // external & public view & pure functions
 
 pragma solidity 0.8.30;
-
+import {LinkToken} from "../test/mocks/LinkToken.sol";
 import {VRFConsumerBaseV2Plus} from "@chainlink1/contracts/src/v0.8/vrf/dev/VRFConsumerBaseV2Plus.sol";
 import {VRFV2PlusClient} from "@chainlink1/contracts/src/v0.8/vrf/dev/libraries/VRFV2PlusClient.sol";
-
+import {IVRFCoordinatorV2Plus} from "@chainlink1/contracts/src/v0.8/vrf/dev/interfaces/IVRFCoordinatorV2Plus.sol";
 error Raffle__SendMoreToEnterRaffle();
 error Raffle__TransferFailed();
 error Raffle__NotOpen();
@@ -58,6 +58,8 @@ contract Raffle is VRFConsumerBaseV2Plus {
     /* Events */
     event RaffleEntered(address indexed player);
     event WinnerPicked(address indexed winner);
+    uint256 public immutable i_subscriptionId;
+    IVRFCoordinatorV2Plus immutable i_vrfCoordinator;
 
     constructor(
         uint256 entranceFee,
@@ -74,12 +76,29 @@ contract Raffle is VRFConsumerBaseV2Plus {
         s_subscriptionId = subscriptionId;
         i_callbackGasLimit = callbackGasLimit;
         s_raffleState = RaffleState.OPEN;
+        i_subscriptionId = subscriptionId;
+        i_vrfCoordinator = IVRFCoordinatorV2Plus(vrfCoordinator);
+        if (subscriptionId == 0) {
+            i_subscriptionId = IVRFCoordinatorV2Plus(vrfCoordinator)
+                .createSubscription();
+            IVRFCoordinatorV2Plus(vrfCoordinator).addConsumer(
+                i_subscriptionId,
+                address(this)
+            );
+        }
+    }
+
+    function fundSubscription(uint96 amount) external {
+        LinkToken(0x779877A7B0D9E8603169DdbD7836e478b4624789).transferAndCall(
+            address(i_vrfCoordinator),
+            amount,
+            abi.encode(i_subscriptionId)
+        );
     }
 
     function enterRaffle() external payable {
         require(msg.value >= i_entranceFee, Raffle__SendMoreToEnterRaffle());
         require(s_raffleState == RaffleState.OPEN, Raffle__NotOpen());
-
         s_players.push(payable(msg.sender));
         emit RaffleEntered(msg.sender);
     }
